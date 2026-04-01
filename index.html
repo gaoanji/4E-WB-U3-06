@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>综合填空互动练习</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SweetAlert2 for beautiful popups -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- SheetJS for Excel export -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <!-- Pinyin-pro for dynamic pinyin -->
+    <script src="https://unpkg.com/pinyin-pro"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            min-height: 100vh;
+        }
+
+        /* 拼音显示控制 */
+        .pinyin-container rt {
+            display: none;
+            font-size: 0.6em;
+            color: #6366f1;
+            font-weight: normal;
+        }
+        
+        .show-pinyin .pinyin-container rt {
+            display: block;
+        }
+
+        /* 输入框样式 */
+        .blank-input {
+            width: 80px;
+            text-align: center;
+            border: none;
+            border-bottom: 3px dashed #8b5cf6;
+            background-color: #f5f3ff;
+            color: #4c1d95;
+            font-weight: bold;
+            font-size: 1.1em;
+            margin: 0 5px;
+            padding: 2px 5px;
+            border-radius: 4px 4px 0 0;
+            transition: all 0.3s ease;
+        }
+
+        .blank-input:focus {
+            outline: none;
+            border-bottom: 3px solid #6d28d9;
+            background-color: #ede9fe;
+        }
+
+        .blank-input.correct {
+            border-bottom: 3px solid #10b981;
+            background-color: #d1fae5;
+            color: #047857;
+            pointer-events: none;
+        }
+
+        /* 英文翻译隐藏/显示 */
+        .en-translation {
+            display: none;
+            color: #4b5563;
+            font-size: 0.95em;
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #f3f4f6;
+            border-left: 4px solid #3b82f6;
+            border-radius: 4px;
+        }
+
+        .show-en .en-translation {
+            display: block;
+            animation: fadeIn 0.5s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 提示卡片样式 */
+        .word-card {
+            background: white;
+            border-radius: 12px;
+            padding: 15px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            border-left: 5px solid #8b5cf6;
+            margin-bottom: 10px;
+            text-align: left;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 text-gray-800">
+
+    <div class="max-w-4xl mx-auto">
+        <!-- 头部导航与按钮 -->
+        <div class="bg-white rounded-2xl shadow-xl p-6 mb-6 flex flex-col md:flex-row justify-between items-center gap-4 border-t-8 border-purple-500">
+            <div>
+                <h1 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-blue-500 flex items-center gap-2">
+                    <i class="fa-solid fa-book-open"></i> 综合填空练习
+                </h1>
+                <p class="text-gray-500 mt-2 font-medium">阅读短文，在横线上输入最适当的词语。</p>
+            </div>
+            <div class="flex flex-wrap gap-3">
+                <button id="btn-pinyin" class="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-yellow-900 font-bold rounded-full shadow-md transition transform hover:scale-105">
+                    <i class="fa-solid fa-font"></i> 拼音 Pinyin
+                </button>
+                <button id="btn-translate" class="px-4 py-2 bg-blue-400 hover:bg-blue-500 text-white font-bold rounded-full shadow-md transition transform hover:scale-105">
+                    <i class="fa-solid fa-language"></i> 翻译 Translate
+                </button>
+                <button id="btn-hint" class="px-4 py-2 bg-pink-400 hover:bg-pink-500 text-white font-bold rounded-full shadow-md transition transform hover:scale-105">
+                    <i class="fa-solid fa-lightbulb"></i> 提示 Hint
+                </button>
+            </div>
+        </div>
+
+        <!-- 计时器与分数统计 -->
+        <div class="flex justify-between items-center mb-4 px-2 font-bold text-gray-600">
+            <div class="bg-white px-4 py-2 rounded-lg shadow"><i class="fa-solid fa-clock text-blue-500"></i> 用时: <span id="timer">00:00</span></div>
+            <div class="bg-white px-4 py-2 rounded-lg shadow"><i class="fa-solid fa-star text-yellow-500"></i> 得分: <span id="score" class="text-xl text-green-600">0</span> / 5</div>
+        </div>
+
+        <!-- 练习主内容区 -->
+        <div id="exercise-content" class="bg-white rounded-2xl shadow-xl p-6 md:p-10 leading-loose text-lg">
+            
+            <!-- 第一段 -->
+            <div class="mb-8 relative group">
+                <button onclick="readText(1)" class="absolute -left-3 md:-left-12 top-1 w-10 h-10 bg-green-100 hover:bg-green-200 text-green-600 rounded-full flex items-center justify-center shadow transition transform hover:scale-110" title="朗读此段">
+                    <i class="fa-solid fa-volume-high"></i>
+                </button>
+                <p class="pinyin-container" id="para1-text">
+                    <span class="cn-text">现今时代，科技与我们的生活联系越来越紧密。最近，有关部门</span>
+                    <input type="text" id="blank-1" class="blank-input" placeholder="词语1" autocomplete="off">
+                    <span class="text-sm text-gray-500 mr-1 cn-text"> (宣传/宣称/宣扬/宣布) </span>
+                    <span class="cn-text">：一系列数码科技应用新措施将在明年推出市场。随着新措施的推行，越来越多的餐馆开始让顾客扫码点餐。这一</span>
+                    <input type="text" id="blank-2" class="blank-input" placeholder="词语2" autocomplete="off">
+                    <span class="text-sm text-gray-500 mr-1 cn-text"> (行为/举措/途径/政策) </span>
+                    <span class="cn-text">可以提高点餐效率，有助于节省人力，也加强了餐馆的</span>
+                    <input type="text" id="blank-3" class="blank-input" placeholder="词语3" autocomplete="off">
+                    <span class="text-sm text-gray-500 mr-1 cn-text"> (比赛/追逐/竞争/打拼) </span>
+                    <span class="cn-text">优势。然而，这看似便利的措施无形中却给某些人带来不便。一些老人对手机程序不熟悉，有些甚至连智能手机都没有。他们来到餐馆，如果店员坚持让他们使用二维码点餐，那岂不是强人所难？</span>
+                </p>
+                <p class="en-translation">
+                    In modern times, technology is increasingly closely linked to our lives. Recently, relevant departments announced: a series of new digital technology application measures will be launched into the market next year. With the implementation of the new measures, more and more restaurants are starting to let customers order by scanning QR codes. This measure can improve ordering efficiency, help save manpower, and also strengthen the restaurant's competitive advantage. However, this seemingly convenient measure invisibly brings inconvenience to some people. Some elderly people are not familiar with mobile apps, and some do not even have smartphones. When they come to a restaurant, if the staff insists on them using QR codes to order, isn't that making things difficult for them?
+                </p>
+            </div>
+
+            <!-- 第二段 -->
+            <div class="mb-4 relative group">
+                <button onclick="readText(2)" class="absolute -left-3 md:-left-12 top-1 w-10 h-10 bg-green-100 hover:bg-green-200 text-green-600 rounded-full flex items-center justify-center shadow transition transform hover:scale-110" title="朗读此段">
+                    <i class="fa-solid fa-volume-high"></i>
+                </button>
+                <p class="pinyin-container" id="para2-text">
+                    <span class="cn-text">服务应该以人为本。我们应该在科技和人文关怀之间取得</span>
+                    <input type="text" id="blank-4" class="blank-input" placeholder="词语4" autocomplete="off">
+                    <span class="text-sm text-gray-500 mr-1 cn-text"> (平稳/平均/平等/平衡) </span>
+                    <span class="cn-text">，在提高生产力的同时，也不应忘记照顾那些需要帮助的人。否则，我们不就</span>
+                    <input type="text" id="blank-5" class="blank-input" placeholder="词语5" autocomplete="off">
+                    <span class="text-sm text-gray-500 mr-1 cn-text"> (违背/克制/反对/延续) </span>
+                    <span class="cn-text">了技术发展的初衷吗？在普及科技的同时，充分照顾到每一个人的需求，这才是真正的以人为本。</span>
+                </p>
+                <p class="en-translation">
+                    Service should be people-oriented. We should strike a balance between technology and humanistic care, and while improving productivity, we should not forget to take care of those who need help. Otherwise, wouldn't we go against the original intention of technological development? While popularizing technology, fully taking care of everyone's needs is true people-oriented service.
+                </p>
+            </div>
+            
+        </div>
+    </div>
+
+    <!-- 隐藏的模态框模板 -->
+    <!-- 提示列表模态框 -->
+    <div id="hint-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex justify-center items-center p-4">
+        <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
+            <div class="p-4 border-b border-gray-200 flex justify-between items-center bg-pink-50 rounded-t-2xl">
+                <h2 class="text-2xl font-bold text-pink-600"><i class="fa-solid fa-list-ul"></i> 备选词语大全</h2>
+                <button onclick="closeHintModal()" class="text-gray-500 hover:text-red-500 text-2xl font-bold">&times;</button>
+            </div>
+            <div id="hint-list" class="p-6 overflow-y-auto flex-1 bg-gray-50">
+                <!-- 词语列表将由JS动态生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 完成总结模态框 -->
+    <div id="result-modal" class="hidden fixed inset-0 bg-black bg-opacity-60 z-50 flex justify-center items-center p-4">
+        <div class="bg-white w-full max-w-3xl rounded-3xl shadow-2xl flex flex-col max-h-[95vh] overflow-hidden">
+            <div class="p-8 text-center bg-gradient-to-r from-green-400 to-blue-500 text-white relative">
+                <i class="fa-solid fa-trophy text-6xl mb-4 text-yellow-300"></i>
+                <h2 class="text-4xl font-black mb-2">太棒了！你完成了练习！</h2>
+                <p class="text-xl">每一次努力都算数，继续保持！</p>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1 bg-gray-50 flex flex-col items-center">
+                <div class="flex gap-8 mb-8">
+                    <div class="text-center bg-white p-4 rounded-xl shadow-md min-w-[120px]">
+                        <p class="text-gray-500 font-bold mb-1">最终得分</p>
+                        <p class="text-4xl font-black text-green-500">5 <span class="text-xl text-gray-400">/ 5</span></p>
+                    </div>
+                    <div class="text-center bg-white p-4 rounded-xl shadow-md min-w-[120px]">
+                        <p class="text-gray-500 font-bold mb-1">总计用时</p>
+                        <p id="final-time" class="text-4xl font-black text-blue-500">00:00</p>
+                    </div>
+                </div>
+
+                <div class="w-full mb-6 flex justify-center">
+                    <button onclick="downloadReport()" class="px-8 py-4 bg-green-500 hover:bg-green-600 text-white font-bold rounded-full shadow-lg text-lg transition transform hover:-translate-y-1 flex items-center gap-2">
+                        <i class="fa-solid fa-file-excel"></i> 下载学习报告 (Excel)
+                    </button>
+                </div>
+
+                <div class="w-full mt-4">
+                    <h3 class="text-xl font-bold text-gray-700 mb-4 border-b-2 border-blue-200 pb-2">词语复习 (全部备选词)</h3>
+                    <div id="review-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- 词语复习列表 -->
+                    </div>
+                </div>
+            </div>
+            <div class="p-4 bg-white border-t text-center">
+                <button onclick="location.reload()" class="text-gray-500 hover:text-blue-500 font-bold underline">再做一次</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript 逻辑 -->
+    <script>
+        // 字典数据：包含所有备选词语的拼音、解释和例句
+        const wordDictionary = [
+            // 第一题备选
+            { word: "宣传", pinyin: "xuān chuán", en: "propagate / promote", ex: "学校正在宣传环保知识，鼓励大家爱护地球。" },
+            { word: "宣称", pinyin: "xuān chēng", en: "assert / claim", ex: "他宣称自己已经找到了解决问题的方法。" },
+            { word: "宣扬", pinyin: "xuān yáng", en: "publicize / extol", ex: "我们应该宣扬助人为乐的精神。" },
+            { word: "宣布", pinyin: "xuān bù", en: "announce / declare", ex: "校长在周会上宣布了学校的新规定。" },
+            // 第二题备选
+            { word: "行为", pinyin: "xíng wéi", en: "behavior / conduct", ex: "随地吐痰是一种不文明的行为。" },
+            { word: "举措", pinyin: "jǔ cuò", en: "measure / action", ex: "政府出台了新举措来缓解交通拥堵。" },
+            { word: "途径", pinyin: "tú jìng", en: "way / channel", ex: "阅读是获取知识的重要途径。" },
+            { word: "政策", pinyin: "zhèng cè", en: "policy", ex: "这项新政策将使很多家庭受益。" },
+            // 第三题备选
+            { word: "比赛", pinyin: "bǐ sài", en: "match / competition", ex: "他在全国游泳比赛中获得了第一名。" },
+            { word: "追逐", pinyin: "zhuī zhú", en: "pursue / chase", ex: "孩子们在草地上追逐玩耍，非常开心。" },
+            { word: "竞争", pinyin: "jìng zhēng", en: "compete / competition", ex: "现今社会，各行各业的竞争都非常激烈。" },
+            { word: "打拼", pinyin: "dǎ pīn", en: "work hard / struggle", ex: "他一个人在城市里努力打拼，希望能出人头地。" },
+            // 第四题备选
+            { word: "平稳", pinyin: "píng wěn", en: "smooth / steady", ex: "飞机在跑道上平稳地降落了。" },
+            { word: "平均", pinyin: "píng jūn", en: "average", ex: "请把这块蛋糕平均分成四份。" },
+            { word: "平等", pinyin: "píng děng", en: "equal / equality", ex: "每个人都应该享有平等的受教育权利。" },
+            { word: "平衡", pinyin: "píng héng", en: "balance", ex: "我们要注意饮食平衡，多吃蔬菜和水果。" },
+            // 第五题备选
+            { word: "违背", pinyin: "wéi bèi", en: "violate / go against", ex: "做人要诚实，不能违背自己的良心。" },
+            { word: "克制", pinyin: "kè zhì", en: "restrain / control", ex: "面对无理的指责，他努力克制住了自己的情绪。" },
+            { word: "反对", pinyin: "fǎn duì", en: "oppose / be against", ex: "大家都强烈反对在这个美丽的小岛上建化工厂。" },
+            { word: "延续", pinyin: "yán xù", en: "continue / last", ex: "这项古老的传统一直延续到了今天。" }
+        ];
+
+        // 正确答案配置
+        const correctAnswers = {
+            1: "宣布",
+            2: "举措",
+            3: "竞争",
+            4: "平衡",
+            5: "违背"
+        };
+
+        // 朗读文本配置（去除横线和备选词，使其通顺）
+        const readTexts = {
+            1: "现今时代，科技与我们的生活联系越来越紧密。最近，有关部门宣布：一系列数码科技应用新措施将在明年推出市场。随着新措施的推行，越来越多的餐馆开始让顾客扫码点餐。这一举措可以提高点餐效率，有助于节省人力，也加强了餐馆的竞争优势。然而，这看似便利的措施无形中却给某些人带来不便。一些老人对手机程序不熟悉，有些甚至连智能手机都没有。他们来到餐馆，如果店员坚持让他们使用二维码点餐，那岂不是强人所难？",
+            2: "服务应该以人为本。我们应该在科技和人文关怀之间取得平衡，在提高生产力的同时，也不应忘记照顾那些需要帮助的人。否则，我们不就违背了技术发展的初衷吗？在普及科技的同时，充分照顾到每一个人的需求，这才是真正的以人为本。"
+        };
+
+        // 状态变量
+        let currentScore = 0;
+        let timeSeconds = 0;
+        let timerInterval = null;
+        let isPinyinGenerated = false;
+        let isEnVisible = false;
+        let wrongAttemptsData = []; // 用于导出Excel的错误记录
+
+        // 初始化
+        window.onload = () => {
+            startTimer();
+            setupInputs();
+            generateHintList();
+        };
+
+        // 计时器
+        function startTimer() {
+            const timerEl = document.getElementById('timer');
+            timerInterval = setInterval(() => {
+                timeSeconds++;
+                const mins = String(Math.floor(timeSeconds / 60)).padStart(2, '0');
+                const secs = String(timeSeconds % 60).padStart(2, '0');
+                timerEl.textContent = `${mins}:${secs}`;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+        }
+
+        // 朗读功能 (TTS)
+        function readText(paraNum) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); // 停止之前的朗读
+                const utterance = new SpeechSynthesisUtterance(readTexts[paraNum]);
+                utterance.lang = 'zh-CN';
+                utterance.rate = 0.9; // 稍微放慢语速
+                window.speechSynthesis.speak(utterance);
+            } else {
+                Swal.fire('提示', '您的浏览器不支持语音朗读功能。', 'info');
+            }
+        }
+
+        // 绑定拼音和翻译按钮
+        document.getElementById('btn-translate').addEventListener('click', () => {
+            const content = document.getElementById('exercise-content');
+            content.classList.toggle('show-en');
+            isEnVisible = !isEnVisible;
+            if(isEnVisible) {
+                document.getElementById('btn-translate').innerHTML = '<i class="fa-solid fa-eye-slash"></i> 隐藏翻译';
+                document.getElementById('btn-translate').classList.replace('bg-blue-400', 'bg-gray-400');
+            } else {
+                document.getElementById('btn-translate').innerHTML = '<i class="fa-solid fa-language"></i> 翻译 Translate';
+                document.getElementById('btn-translate').classList.replace('bg-gray-400', 'bg-blue-400');
+            }
+        });
+
+        document.getElementById('btn-pinyin').addEventListener('click', () => {
+            const content = document.getElementById('exercise-content');
+            
+            // 首次点击时生成拼音
+            if (!isPinyinGenerated) {
+                const { html } = pinyinPro;
+                const cnTexts = document.querySelectorAll('.cn-text');
+                cnTexts.forEach(el => {
+                    const text = el.textContent;
+                    // 使用 pinyin-pro 将汉字转为带 <ruby> 的 HTML，包裹整个文本
+                    el.innerHTML = html(text, { wrap: true });
+                });
+                isPinyinGenerated = true;
+            }
+
+            content.classList.toggle('show-pinyin');
+            const isShowing = content.classList.contains('show-pinyin');
+            
+            if(isShowing) {
+                document.getElementById('btn-pinyin').innerHTML = '<i class="fa-solid fa-eye-slash"></i> 隐藏拼音';
+                document.getElementById('btn-pinyin').classList.replace('bg-yellow-400', 'bg-gray-400');
+                document.getElementById('btn-pinyin').classList.replace('text-yellow-900', 'text-white');
+            } else {
+                document.getElementById('btn-pinyin').innerHTML = '<i class="fa-solid fa-font"></i> 拼音 Pinyin';
+                document.getElementById('btn-pinyin').classList.replace('bg-gray-400', 'bg-yellow-400');
+                document.getElementById('btn-pinyin').classList.replace('text-white', 'text-yellow-900');
+            }
+        });
+
+        // 提示列表相关
+        function generateHintList() {
+            const listEl = document.getElementById('hint-list');
+            const reviewEl = document.getElementById('review-list');
+            
+            let htmlContent = '';
+            wordDictionary.forEach(item => {
+                htmlContent += `
+                    <div class="word-card">
+                        <div class="flex items-end gap-3 mb-2">
+                            <span class="text-2xl font-bold text-gray-800">${item.word}</span>
+                            <span class="text-lg text-purple-600 font-medium">${item.pinyin}</span>
+                        </div>
+                        <p class="text-gray-600 mb-1"><strong>解释:</strong> ${item.en}</p>
+                        <p class="text-gray-600 bg-gray-100 p-2 rounded text-sm mt-2"><strong>例句:</strong> ${item.ex}</p>
+                    </div>
+                `;
+            });
+            listEl.innerHTML = htmlContent;
+            reviewEl.innerHTML = htmlContent; // 同时填充结束界面的复习列表
+        }
+
+        document.getElementById('btn-hint').addEventListener('click', () => {
+            document.getElementById('hint-modal').classList.remove('hidden');
+        });
+
+        function closeHintModal() {
+            document.getElementById('hint-modal').classList.add('hidden');
+        }
+
+        // 输入检查逻辑
+        function setupInputs() {
+            for (let i = 1; i <= 5; i++) {
+                const input = document.getElementById(`blank-${i}`);
+                input.addEventListener('change', (e) => checkAnswer(i, e.target.value.trim(), input));
+            }
+        }
+
+        function checkAnswer(qNum, typedVal, inputEl) {
+            if (!typedVal) return;
+
+            const correctAns = correctAnswers[qNum];
+
+            if (typedVal === correctAns) {
+                // 答对
+                currentScore++;
+                document.getElementById('score').textContent = currentScore;
+                inputEl.classList.add('correct');
+                
+                Swal.fire({
+                    icon: 'success',
+                    title: '答对了！',
+                    text: '你真棒，继续保持！',
+                    timer: 1500,
+                    showConfirmButton: false,
+                    backdrop: `rgba(0,0,0,0.4) url("https://cdn.pixabay.com/animation/2023/11/09/03/05/03-05-45-320_512.gif") left top no-repeat` // 撒花动画效果(仅示意)
+                });
+
+                // 检查是否全部完成
+                if (currentScore === 5) {
+                    setTimeout(showFinalResult, 1600);
+                }
+            } else {
+                // 答错处理
+                let errorHtml = '';
+                let errorAnalysis = '';
+                
+                // 在字典里找学生输入的词
+                const wordObj = wordDictionary.find(w => w.word === typedVal);
+                
+                if (wordObj) {
+                    // 输入的是其他备选词（词义用错了）
+                    errorHtml = `
+                        <div class="text-left text-base">
+                            <p class="mb-2">你输入的是：<strong class="text-red-500 text-xl">${wordObj.word}</strong> <span class="text-gray-500">(${wordObj.pinyin})</span></p>
+                            <p class="mb-1"><strong>它的意思是：</strong>${wordObj.en}</p>
+                            <div class="bg-gray-100 p-2 rounded mt-2 text-sm"><strong>例句：</strong>${wordObj.ex}</div>
+                            <p class="mt-4 text-blue-600 font-bold text-center">这个词在这里不合适哦，请再试一次！</p>
+                        </div>
+                    `;
+                    errorAnalysis = `语义错误，误用为：${wordObj.word} (${wordObj.en})`;
+                } else {
+                    // 错别字检查 (简单的按字符比对)
+                    if (typedVal.length === correctAns.length) {
+                        let diffHtml = "";
+                        let diffReason = "";
+                        for(let i=0; i<typedVal.length; i++) {
+                            if(typedVal[i] !== correctAns[i]) {
+                                diffHtml += `错的字：<span class="text-red-500 font-bold text-xl">${typedVal[i]}</span> &nbsp;→&nbsp; 对的字：<span class="text-green-500 font-bold text-xl">${correctAns[i]}</span><br>`;
+                                diffReason += `错字[${typedVal[i]}]应为[${correctAns[i]}] `;
+                            }
+                        }
+                        errorHtml = `
+                            <div class="text-left text-base">
+                                <p class="mb-3">哎呀，发现错别字啦！</p>
+                                <div class="bg-red-50 p-4 rounded border border-red-200">
+                                    ${diffHtml}
+                                </div>
+                                <p class="mt-4 text-blue-600 font-bold text-center">请修改错别字后再试一次！</p>
+                            </div>
+                        `;
+                        errorAnalysis = `错别字：${diffReason}`;
+                    } else {
+                        // 完全不相关的词或长度不对
+                        errorHtml = `
+                            <div class="text-left text-base">
+                                <p class="mb-2">你输入了：<strong class="text-red-500 text-xl">${typedVal}</strong></p>
+                                <p>正确答案里没有这个词哦，请查看提示里的备选词，注意不要写错别字。</p>
+                            </div>
+                        `;
+                        errorAnalysis = `输入不在选项中且长度不符：${typedVal}`;
+                    }
+                }
+
+                // 记录错误用于报告
+                wrongAttemptsData.push({
+                    qNum: qNum,
+                    correct: correctAns,
+                    typed: typedVal,
+                    analysis: errorAnalysis,
+                    time: document.getElementById('timer').textContent
+                });
+
+                inputEl.value = ''; // 清空错误输入
+                inputEl.focus();
+
+                Swal.fire({
+                    icon: 'error',
+                    title: '<span style="color:#ef4444">不对哦</span>',
+                    html: errorHtml,
+                    confirmButtonText: '再试一次',
+                    confirmButtonColor: '#3b82f6'
+                });
+            }
+        }
+
+        // 完成练习
+        function showFinalResult() {
+            stopTimer();
+            const timerStr = document.getElementById('timer').textContent;
+            document.getElementById('final-time').textContent = timerStr;
+            document.getElementById('result-modal').classList.remove('hidden');
+        }
+
+        // 下载 Excel 报告
+        function downloadReport() {
+            const wb = XLSX.utils.book_new();
+            
+            // 基础信息表
+            const summaryData = [
+                ["学习报告 - 综合填空练习"],
+                [""],
+                ["完成时间", new Date().toLocaleString()],
+                ["最终得分", "5 / 5"],
+                ["总计用时", document.getElementById('timer').textContent],
+                ["错误次数", wrongAttemptsData.length + " 次"]
+            ];
+            
+            const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
+            
+            // 设置列宽
+            wsSummary['!cols'] = [{wch: 15}, {wch: 25}];
+            XLSX.utils.book_append_sheet(wb, wsSummary, "成绩总结");
+
+            // 错题分析表
+            if (wrongAttemptsData.length > 0) {
+                const errorHeaders = [["题号", "正确答案", "你的输入", "发生时间", "错误分析"]];
+                const errorRows = wrongAttemptsData.map(err => [
+                    `第 ${err.qNum} 题`, 
+                    err.correct, 
+                    err.typed, 
+                    err.time, 
+                    err.analysis
+                ]);
+                
+                const wsErrors = XLSX.utils.aoa_to_sheet(errorHeaders.concat(errorRows));
+                wsErrors['!cols'] = [{wch: 10}, {wch: 15}, {wch: 15}, {wch: 15}, {wch: 40}];
+                XLSX.utils.book_append_sheet(wb, wsErrors, "错题分析");
+            } else {
+                 const perfectData = [["太棒了！你一次就全部答对了，没有错题记录！"]];
+                 const wsErrors = XLSX.utils.aoa_to_sheet(perfectData);
+                 XLSX.utils.book_append_sheet(wb, wsErrors, "错题分析");
+            }
+
+            // 导出文件
+            XLSX.writeFile(wb, "综合填空_练习报告.xlsx");
+        }
+    </script>
+</body>
+</html>
